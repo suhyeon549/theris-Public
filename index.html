@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>THERIS 통신 단말기</title>
+<style>
+  /* 연결 확인용 시험 페이지 — 최종 디자인 아님 */
+  :root { --bg:#05070c; --fg:#e8eef5; --dim:#7d8896; --line:#1f2733; --acc:#5fd6e6; --warm:#f6b24e; --bad:#ff7a6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.5 -apple-system, "Pretendard", "Apple SD Gothic Neo", sans-serif; }
+  main { max-width:520px; margin:0 auto; padding:20px 18px 40px; }
+  h1 { font-size:15px; letter-spacing:.14em; margin:0 0 4px; color:var(--acc); }
+  .sub { color:var(--dim); font-size:13px; margin-bottom:18px; }
+  .card { border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .row { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+  .steps { display:flex; gap:6px; margin-top:8px; }
+  .steps i { flex:1; height:4px; border-radius:2px; background:var(--line); }
+  .steps i.on { background:var(--acc); }
+  .label { color:var(--dim); font-size:12px; }
+  #phase { font-size:13px; color:var(--warm); }
+  #q { font-size:18px; margin:6px 0 0; min-height:27px; }
+  .ex { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+  button { font:inherit; border:1px solid var(--line); background:#0c111a; color:var(--fg); border-radius:10px; padding:10px 12px; }
+  button.pri { background:var(--acc); color:#021015; border-color:var(--acc); font-weight:600; }
+  button:disabled { opacity:.35; }
+  textarea, input { width:100%; background:#0a0e15; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:10px; font:inherit; }
+  textarea { min-height:72px; resize:vertical; }
+  #code { letter-spacing:.4em; text-align:center; font-size:22px; margin:8px 0 10px; }
+  .actions { display:flex; gap:8px; margin-top:10px; }
+  .actions button.pri { flex:1; }
+  #log p { margin:6px 0; font-size:14px; }
+  #log .a { color:var(--warm); } #log .c { color:var(--acc); }
+  #notice { color:var(--bad); font-size:13px; min-height:18px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>THERIS · 열 언어 통신 단말기</h1>
+  <div class="sub">인류 행성 탐사 연구소 · 휴대용 통신 장치 <span id="conn" class="label">(연결 중…)</span></div>
+
+  <section class="card" id="intro">
+    <div class="label">안내</div>
+    <p>테리스의 생명체는 몸의 열로 말합니다. 이 단말기로 생명체의 질문에 답하면, 연구소 통신 시스템이 당신의 말을 열 언어로 바꿔 전달합니다.</p>
+    <div class="label">화면에 표시된 접속 코드</div>
+    <input id="code" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off">
+    <button class="pri" id="startBtn" style="width:100%">통신 시작</button>
+    <p id="notice"></p>
+  </section>
+
+  <section class="card hidden" id="live">
+    <div class="row"><span class="label" id="sceneName">SCENE</span><span id="phase"></span></div>
+    <div class="steps" id="steps"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="label" style="margin-top:12px">생명체의 질문</div>
+    <p id="q"></p>
+    <div class="ex" id="ex"></div>
+    <textarea id="ans" placeholder="생명체에게 보낼 답을 입력하세요 (키보드의 마이크 버튼으로 말해도 됩니다)"></textarea>
+    <div class="actions">
+      <button class="pri" id="sendBtn">답변 전송</button>
+      <button id="skipBtn">건너뛰기</button>
+      <button id="endBtn">종료</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="done">
+    <div class="label">통신 종료 · 대화 기록</div>
+    <div id="log"></div>
+  </section>
+</main>
+
+<script type="module">
+  // ---- Firebase 공개 설정 (Firebase 콘솔 → 프로젝트 설정 → 웹 앱). 이 값들은 공개되어도 되는 값이다.
+  const firebaseConfig = {
+    apiKey: "AIzaSyAqhgXai3OwrXlBSlpY2mmO6dihY5AXuu8",
+    authDomain: "theris-68991.firebaseapp.com",
+    databaseURL: "https://theris-68991-default-rtdb.asia-southeast1.firebasedatabase.app",
+    projectId: "theris-68991",
+    appId: "1:901681680605:web:d17bb55c3d97f86dcccb34"
+  };
+
+  import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-app.js';
+  import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js';
+  import { getDatabase, ref, onValue, push, serverTimestamp } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-database.js';
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getDatabase(app);
+  const $ = (id) => document.getElementById(id);
+  let uid = null, st = {}, mine = {};
+
+  const PH = { idle: '대기', speaking: '생명체 신호 수신 중', waiting: '응답을 기다리는 중', processing: '열 언어로 변환·전송 중', done: '통신 종료' };
+  const NOTICE = { code: '접속 코드가 맞지 않습니다. 화면의 코드를 확인해 주세요.', busy: '다른 관객이 통신 중입니다. 잠시 기다려 주세요.' };
+
+  function send(o) {
+    if (!uid) return;
+    o.sid = uid; o.ts = serverTimestamp();
+    push(ref(db, 'theris/inbox'), o).catch(() => { $('notice').textContent = '전송하지 못했습니다. 다시 시도해 주세요.'; });
+  }
+
+  function render() {
+    const m = st || {};
+    const owner = !!uid && m.owner === uid;
+    const running = !!m.running && owner;
+    const done = owner && m.phase === 'done' || (mine && mine.log && !m.running && m.owner === uid);
+    $('intro').classList.toggle('hidden', running || done);
+    $('live').classList.toggle('hidden', !running || m.phase === 'done');
+    $('done').classList.toggle('hidden', !done);
+    $('startBtn').disabled = !!m.running && !owner;
+    $('notice').textContent = (m.running && !owner) ? NOTICE.busy : (NOTICE[mine && mine.notice] || '');
+    $('phase').textContent = PH[m.phase] || '';
+    $('sceneName').textContent = (m.scene && m.scene.id) ? m.scene.id + ' · ' + m.scene.name : '';
+    const s = $('steps').children;
+    for (let i = 0; i < s.length; i++) s[i].className = (m.scene && i <= m.scene.index) ? 'on' : '';
+    $('q').textContent = m.question || '';
+    const canAns = running && m.phase === 'waiting';
+    $('sendBtn').disabled = !canAns; $('skipBtn').disabled = !canAns; $('ans').disabled = !canAns;
+    const ex = $('ex'); ex.innerHTML = '';
+    (canAns ? (m.examples || []) : []).forEach((t) => {
+      const b = document.createElement('button'); b.textContent = t;
+      b.onclick = () => { $('ans').value = t; };
+      ex.appendChild(b);
+    });
+    if (done) {
+      const lg = $('log'); lg.innerHTML = '';
+      ((mine && mine.log) || []).forEach((r) => {
+        [['c', r.q], ['a', r.a], ['c', r.r]].forEach(([k, t]) => {
+          if (!t) return; const p = document.createElement('p'); p.className = k;
+          p.textContent = (k === 'a' ? '나 · ' : '생명체 · ') + t; lg.appendChild(p);
+        });
+      });
+    }
+  }
+
+  onAuthStateChanged(auth, (u) => {
+    if (!u) return;
+    uid = u.uid;
+    $('conn').textContent = '(연결됨)';
+    onValue(ref(db, 'theris/state'), (snap) => { st = snap.val() || {}; render(); });
+    onValue(ref(db, 'theris/users/' + uid), (snap) => { mine = snap.val() || {}; render(); });
+  });
+  signInAnonymously(auth).catch(() => { $('conn').textContent = '(연결 실패 · 새로고침해 주세요)'; });
+
+  $('startBtn').onclick = () => {
+    const c = $('code').value.replace(/\D/g, '').slice(0, 4);
+    if (c.length !== 4) { $('notice').textContent = '화면에 표시된 4자리 코드를 입력해 주세요.'; return; }
+    send({ t: 'start', code: c });
+  };
+  $('sendBtn').onclick = () => {
+    const v = $('ans').value.trim(); if (!v) return;
+    send({ t: 'answer', text: v.slice(0, 200) }); $('ans').value = '';
+  };
+  $('skipBtn').onclick = () => send({ t: 'skip' });
+  $('endBtn').onclick = () => send({ t: 'end' });
+</script>
+</body>
+</html>
