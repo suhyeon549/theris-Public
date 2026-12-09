@@ -88,6 +88,7 @@
   const db = getDatabase(app);
   const $ = (id) => document.getElementById(id);
   let uid = null, st = {}, mine = {};
+  let lockIdx = -1;   // 답을 보낸 장면: 다음 고정 질문이 나올 때까지 입력 잠금
 
   const PH = { idle: '대기', speaking: '생명체 신호 수신 중', waiting: '응답을 기다리는 중', processing: '열 언어로 변환·전송 중', done: '통신 종료' };
   const NOTICE = { code: '접속 코드가 맞지 않습니다. 화면의 코드를 확인해 주세요.', busy: '다른 관객이 통신 중입니다. 잠시 기다려 주세요.' };
@@ -108,12 +109,14 @@
     $('done').classList.toggle('hidden', !done);
     $('startBtn').disabled = !!m.running && !owner;
     $('notice').textContent = (m.running && !owner) ? NOTICE.busy : (NOTICE[mine && mine.notice] || '');
-    $('phase').textContent = PH[m.phase] || '';
+    $('phase').textContent = (lockIdx !== -1 && m.phase !== 'done') ? '답변 수신 · 다음 신호를 기다리는 중' : (PH[m.phase] || '');
     $('sceneName').textContent = (m.scene && m.scene.id) ? m.scene.id + ' · ' + m.scene.name : '';
     const s = $('steps').children;
     for (let i = 0; i < s.length; i++) s[i].className = (m.scene && i <= m.scene.index) ? 'on' : '';
     $('q').textContent = m.question || '';
-    const canAns = running && m.phase === 'waiting';
+    const sIdx = m.scene ? m.scene.index : -1;
+    if (m.phase === 'waiting' && sIdx !== lockIdx) lockIdx = -1;
+    const canAns = running && m.phase === 'waiting' && lockIdx === -1;
     $('sendBtn').disabled = !canAns; $('skipBtn').disabled = !canAns; $('ans').disabled = !canAns;
     const ex = $('ex'); ex.innerHTML = '';
     (canAns ? (m.examples || []) : []).forEach((t) => {
@@ -144,13 +147,13 @@
   $('startBtn').onclick = () => {
     const c = $('code').value.replace(/\D/g, '').slice(0, 4);
     if (c.length !== 4) { $('notice').textContent = '화면에 표시된 4자리 코드를 입력해 주세요.'; return; }
-    send({ t: 'start', code: c });
+    lockIdx = -1; send({ t: 'start', code: c });
   };
   $('sendBtn').onclick = () => {
     const v = $('ans').value.trim(); if (!v) return;
-    send({ t: 'answer', text: v.slice(0, 200) }); $('ans').value = '';
+    lockIdx = (st.scene ? st.scene.index : 0); send({ t: 'answer', text: v.slice(0, 200) }); $('ans').value = ''; render();
   };
-  $('skipBtn').onclick = () => send({ t: 'skip' });
+  $('skipBtn').onclick = () => { lockIdx = (st.scene ? st.scene.index : 0); send({ t: 'skip' }); render(); };
   $('endBtn').onclick = () => send({ t: 'end' });
 </script>
 </body>
