@@ -26,6 +26,12 @@
   button:disabled { opacity:.35; }
   textarea, input { width:100%; background:#0a0e15; color:var(--fg); border:1px solid var(--line); border-radius:10px; padding:10px; font:inherit; }
   textarea { min-height:72px; resize:vertical; }
+  .meter { display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:12px; }
+  #cnt { font-variant-numeric:tabular-nums; letter-spacing:.06em; color:var(--dim); font-family:ui-monospace, "SF Mono", Menlo, monospace; }
+  #cnt.near { color:var(--warm); }
+  #cnt.over { color:var(--bad); font-weight:600; }
+  #cntMsg { color:var(--bad); }
+  textarea.over { border-color:var(--bad); }
   #code { letter-spacing:.4em; text-align:center; font-size:22px; margin:8px 0 10px; }
   .actions { display:flex; gap:8px; margin-top:10px; }
   .actions button.pri { flex:1; }
@@ -56,6 +62,7 @@
     <p id="q"></p>
     <div class="ex" id="ex"></div>
     <textarea id="ans" placeholder="생명체에게 보낼 답을 입력하세요 (키보드의 마이크 버튼으로 말해도 됩니다)"></textarea>
+    <div class="meter"><span id="cntMsg"></span><span id="cnt">0 / 40</span></div>
     <div class="actions">
       <button class="pri" id="sendBtn">답변 전송</button>
       <button id="skipBtn">건너뛰기</button>
@@ -90,13 +97,39 @@
   let uid = null, st = {}, mine = {};
   let lockIdx = -1;   // 답을 보낸 장면: 다음 고정 질문이 나올 때까지 입력 잠금
 
-  const PH = { idle: '대기', speaking: '생명체 신호 수신 중', waiting: '응답을 기다리는 중', processing: '열 언어로 변환·전송 중', done: '통신 종료' };
-  const NOTICE = { code: '접속 코드가 맞지 않습니다. 화면의 코드를 확인해 주세요.', busy: '다른 관객이 통신 중입니다. 잠시 기다려 주세요.' };
+  // ---- 관객 발화 최대 글자 수. TD(theris_front 의 Maxchars)가 알려 주는 값이 우선이고, 없으면 이 기본값을 쓴다.
+  const MAX_CHARS_DEFAULT = 40;
+  const NEAR_RATIO = 0.85;        // 이 비율부터 글자 수 표시가 주황색
+  const TYPING_EVERY_MS = 15000;  // 입력 중임을 TD에 알리는 최소 간격 (무활동 자동 종료 방지용)
+  let lastTyping = 0;
+  const maxChars = () => { const n = parseInt(st && st.max_chars, 10); return n > 0 ? n : MAX_CHARS_DEFAULT; };
+  const norm = (v) => String(v || '').trim().replace(/\s+/g, ' ');   // TD와 같은 방식(공백 정리)으로 센다
+  const countOf = (v) => norm(v).length;   // Firebase 규칙(.length)과 같은 기준
+  const PH = { idle: '대기', connecting: '통신 연결 중', speaking: '생명체 신호 수신 중', waiting: '응답을 기다리는 중', processing: '열 언어로 변환·전송 중', done: '통신 종료' };
+  const NOTICE = { code: '접속 코드가 맞지 않습니다. 화면의 코드를 확인해 주세요.', busy: '다른 관객이 통신 중입니다. 잠시 기다려 주세요.', long: '문장이 너무 깁니다. 글자 수를 줄여 다시 보내 주세요.' };
+  let longN = null;   // TD가 긴 문장을 돌려보낸 경우(서버 검사) 입력 잠금을 푼다
 
   function send(o) {
     if (!uid) { $('notice').textContent = '단말기를 연결하는 중입니다. 잠시 후 다시 눌러 주세요.'; return; }
     o.sid = uid; o.ts = serverTimestamp();
     push(ref(db, 'theris/inbox'), o).catch(() => { $('notice').textContent = '전송하지 못했습니다. 다시 시도해 주세요.'; });
+  }
+
+  function meter(canAns) {
+    if (canAns === undefined) { const m = st || {}; canAns = !!m.running && m.owner === uid && m.phase === 'waiting' && lockIdx === -1; }
+    const max = maxChars(), n = countOf($('ans').value), over = n > max;
+    $('cnt').textContent = n + ' / ' + max;
+    $('cnt').className = over ? 'over' : (n >= Math.ceil(max * NEAR_RATIO) ? 'near' : '');
+    $('ans').classList.toggle('over', over);
+    $('cntMsg').textContent = over ? (max + '자 이내로 줄여 주세요') : '';
+    $('sendBtn').disabled = !canAns || n === 0 || over;
+  }
+
+  function typing() {
+    const now = Date.now();
+    if (now - lastTyping < TYPING_EVERY_MS || !st.running || st.owner !== uid) return;
+    lastTyping = now;
+    push(ref(db, 'theris/inbox'), { t: 'typing', sid: uid, ts: serverTimestamp() }).catch(() => {});   // 실패해도 관객에게 알리지 않음
   }
 
   function render() {
@@ -109,6 +142,7 @@
     $('done').classList.toggle('hidden', !done);
     $('startBtn').disabled = !!m.running && !owner;
     $('notice').textContent = (m.running && !owner) ? NOTICE.busy : (NOTICE[mine && mine.notice] || '');
+    if (mine && mine.notice === 'long' && mine.n !== longN) { longN = mine.n; lockIdx = -1; }
     const sIdx = m.scene ? m.scene.index : -1;
     if (m.phase === 'waiting' && sIdx !== lockIdx) lockIdx = -1;
     $('phase').textContent = (lockIdx !== -1 && m.phase !== 'done') ? '답변 수신 · 다음 신호를 기다리는 중' : (PH[m.phase] || '');
@@ -117,11 +151,14 @@
     for (let i = 0; i < s.length; i++) s[i].className = (m.scene && i <= m.scene.index) ? 'on' : '';
     $('q').textContent = m.question || '';
     const canAns = running && m.phase === 'waiting' && lockIdx === -1;
-    $('sendBtn').disabled = !canAns; $('skipBtn').disabled = !canAns; $('ans').disabled = !canAns;
+    // 입력창은 시간과 상관없이 열어 둔다(작성 중인 문장 유지). 답을 보낸 뒤 다음 질문까지만 잠근다.
+    $('ans').disabled = !(running && lockIdx === -1);
+    $('skipBtn').disabled = !canAns;
+    meter(canAns);
     const ex = $('ex'); ex.innerHTML = '';
     (canAns ? (m.examples || []) : []).forEach((t) => {
       const b = document.createElement('button'); b.textContent = t;
-      b.onclick = () => { $('ans').value = t; };
+      b.onclick = () => { $('ans').value = t; meter(true); typing(); };
       ex.appendChild(b);
     });
     if (done) {
@@ -150,11 +187,13 @@
     lockIdx = -1; send({ t: 'start', code: c });
   };
   $('sendBtn').onclick = () => {
-    const v = $('ans').value.trim(); if (!v) return;
-    lockIdx = (st.scene ? st.scene.index : 0); send({ t: 'answer', text: v.slice(0, 200) }); $('ans').value = ''; render();
+    const v = norm($('ans').value); if (!v) return;
+    if (v.length > maxChars()) { meter(); return; }   // 넘으면 보내지 않고, 문장은 그대로 둔다
+    lockIdx = (st.scene ? st.scene.index : 0); send({ t: 'answer', text: v }); $('ans').value = ''; render();
   };
   $('skipBtn').onclick = () => { lockIdx = (st.scene ? st.scene.index : 0); send({ t: 'skip' }); render(); };
   $('endBtn').onclick = () => send({ t: 'end' });
+  $('ans').addEventListener('input', () => { meter(); typing(); });   // 키보드 음성 입력으로 들어온 글자도 같은 이벤트로 센다
 </script>
 </body>
 </html>
