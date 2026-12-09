@@ -94,7 +94,7 @@
   const NOTICE = { code: '접속 코드가 맞지 않습니다. 화면의 코드를 확인해 주세요.', busy: '다른 관객이 통신 중입니다. 잠시 기다려 주세요.' };
 
   function send(o) {
-    if (!uid) return;
+    if (!uid) { $('notice').textContent = '단말기를 연결하는 중입니다. 잠시 후 다시 눌러 주세요.'; return; }
     o.sid = uid; o.ts = serverTimestamp();
     push(ref(db, 'theris/inbox'), o).catch(() => { $('notice').textContent = '전송하지 못했습니다. 다시 시도해 주세요.'; });
   }
@@ -109,13 +109,13 @@
     $('done').classList.toggle('hidden', !done);
     $('startBtn').disabled = !!m.running && !owner;
     $('notice').textContent = (m.running && !owner) ? NOTICE.busy : (NOTICE[mine && mine.notice] || '');
+    const sIdx = m.scene ? m.scene.index : -1;
+    if (m.phase === 'waiting' && sIdx !== lockIdx) lockIdx = -1;
     $('phase').textContent = (lockIdx !== -1 && m.phase !== 'done') ? '답변 수신 · 다음 신호를 기다리는 중' : (PH[m.phase] || '');
     $('sceneName').textContent = (m.scene && m.scene.id) ? m.scene.id + ' · ' + m.scene.name : '';
     const s = $('steps').children;
     for (let i = 0; i < s.length; i++) s[i].className = (m.scene && i <= m.scene.index) ? 'on' : '';
     $('q').textContent = m.question || '';
-    const sIdx = m.scene ? m.scene.index : -1;
-    if (m.phase === 'waiting' && sIdx !== lockIdx) lockIdx = -1;
     const canAns = running && m.phase === 'waiting' && lockIdx === -1;
     $('sendBtn').disabled = !canAns; $('skipBtn').disabled = !canAns; $('ans').disabled = !canAns;
     const ex = $('ex'); ex.innerHTML = '';
