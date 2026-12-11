@@ -380,7 +380,10 @@
     if (m.phase === 'waiting' && sIdx !== lockIdx) lockIdx = -1;
     $('phase').textContent = (lockIdx !== -1 && m.phase !== 'done') ? '답변 수신 · 다음 신호를 기다리는 중' : (PH[m.phase] || '');
     $('sceneName').textContent = (m.scene && m.scene.id) ? m.scene.id + ' · ' + m.scene.name : '';
-    const s = $('steps').children;
+    const stp = $('steps'), nTot = (m.scene && m.scene.total) || stp.children.length;   // 진행 점 = 시나리오 장면 수
+    while (stp.children.length < nTot) stp.appendChild(document.createElement('i'));
+    while (stp.children.length > nTot && stp.children.length > 1) stp.removeChild(stp.lastChild);
+    const s = stp.children;
     for (let i = 0; i < s.length; i++) s[i].className = (m.scene && i <= m.scene.index) ? 'on' : '';
     $('q').textContent = m.question || '';
     const canAns = running && m.phase === 'waiting' && lockIdx === -1;
