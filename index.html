@@ -322,6 +322,8 @@
   const db = getDatabase(app);
   const $ = (id) => document.getElementById(id);
   let uid = null, st = {}, mine = {};
+  // 새로고침하면 항상 접속 코드 입력 화면에서 시작: 이 페이지에서 '통신 시작'을 누르기 전까지는 이전 통신을 내 것으로 보지 않는다
+  let joined = false, resetSent = false;
   let lockIdx = -1;   // 답을 보낸 장면: 다음 고정 질문이 나올 때까지 입력 잠금
 
   // ---- 관객 발화 최대 글자 수. TD(theris_front 의 Maxchars)가 알려 주는 값이 우선이고, 없으면 이 기본값을 쓴다.
@@ -361,15 +363,18 @@
 
   function render() {
     const m = st || {};
-    const owner = !!uid && m.owner === uid;
+    // 새로고침 전 이 단말기가 하던 통신이 아직 돌고 있으면 TD에 한 번 '처음부터'를 요청한다
+    const stale = !joined && !!uid && !!m.running && m.owner === uid;
+    if (stale && !resetSent) { resetSent = true; send({ t: 'end', code: 'reset' }); }   // DB 규칙상 새 종류를 못 보내므로 'end' + code 'reset' = 즉시 처음부터
+    const owner = joined && !!uid && m.owner === uid;
     const running = !!m.running && owner;
-    const done = owner && m.phase === 'done' || (mine && mine.log && !m.running && m.owner === uid);
+    const done = owner && (m.phase === 'done' || (mine && mine.log && !m.running));
     $('intro').classList.toggle('hidden', running || done);
     $('live').classList.toggle('hidden', !running || m.phase === 'done');
     $('done').classList.toggle('hidden', !done);
     document.body.dataset.phase = owner ? (m.phase || 'idle') : 'idle';   // 링의 빛: 생명체가 말하거나 변환 중일 때 강해짐
     $('startBtn').disabled = !!m.running && !owner;
-    $('notice').textContent = (m.running && !owner) ? NOTICE.busy : (NOTICE[mine && mine.notice] || '');
+    $('notice').textContent = stale ? '이전 통신을 정리하는 중입니다. 잠시 후 화면의 새 코드를 입력해 주세요.' : (m.running && !owner) ? NOTICE.busy : (joined ? (NOTICE[mine && mine.notice] || '') : '');
     if (mine && mine.notice === 'long' && mine.n !== longN) { longN = mine.n; lockIdx = -1; }
     const sIdx = m.scene ? m.scene.index : -1;
     if (m.phase === 'waiting' && sIdx !== lockIdx) lockIdx = -1;
@@ -407,12 +412,14 @@
     onValue(ref(db, 'theris/state'), (snap) => { st = snap.val() || {}; render(); });
     onValue(ref(db, 'theris/users/' + uid), (snap) => { mine = snap.val() || {}; render(); });
   });
+  $('code').value = ''; $('ans').value = '';
+  window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });   // 뒤로 가기 캐시로 돌아와도 처음 화면부터
   signInAnonymously(auth).catch(() => { $('conn').textContent = '(연결 실패 · 새로고침해 주세요)'; });
 
   $('startBtn').onclick = () => {
     const c = $('code').value.replace(/\D/g, '').slice(0, 4);
     if (c.length !== 4) { $('notice').textContent = '화면에 표시된 4자리 코드를 입력해 주세요.'; return; }
-    lockIdx = -1; send({ t: 'start', code: c });
+    lockIdx = -1; joined = true; send({ t: 'start', code: c });
   };
   $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('startBtn').click(); });
   $('sendBtn').onclick = () => {
