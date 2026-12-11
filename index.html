@@ -112,16 +112,36 @@
     max-height: calc(var(--ring) * .56); overflow: auto;
   }
   #q:empty::before { content: "· · ·"; color: var(--mist); letter-spacing: .3em; }
+  #q { max-height: calc(var(--ring) * .5); scrollbar-width: none; }
+  #q::-webkit-scrollbar { display: none; }
+  #q .cur { display: inline-block; width: .5em; color: var(--halo2); animation: caret 1.05s steps(1) infinite; }
 
-  /* 접속 코드: 점 행렬 숫자 */
+  /* 접속 코드: 원 전체가 입력 영역. 실제 입력창은 원을 덮는 투명 층이고, 보이는 것은 네 칸 */
+  .codering { cursor: text; }
   #code {
-    width: 100%; background: transparent; border: 0; color: var(--ink);
-    font: 700 clamp(28px, calc(var(--ring) * .17), 58px)/1 var(--dot); letter-spacing: .12em; text-align: center;
-    padding: 4px 0 0 .12em; caret-color: var(--halo2);
+    position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2;
+    opacity: 0; border: 0; background: transparent; color: transparent; caret-color: transparent;
+    font-size: 16px;   /* iOS 확대 방지 */
   }
-  #code::placeholder { color: rgba(238,241,247,.22); }
-  #code:focus { outline: none; }
-  .ring:has(#code:focus-visible) { box-shadow: 0 0 0 2px var(--halo2), 0 0 0 7px rgba(0,0,0,.9), 0 0 0 9px var(--halo); }
+  .cells { display: flex; gap: clamp(6px, 2.2vw, 10px); justify-content: center; }
+  .cells span {
+    width: clamp(34px, calc(var(--ring) * .16), 56px); aspect-ratio: 3 / 4;
+    display: grid; place-items: center; position: relative;
+    font: 700 clamp(26px, calc(var(--ring) * .14), 48px)/1 var(--dot); color: var(--ink);
+    border: 1.5px solid rgba(238,241,247,.42); border-radius: 12px; background: rgba(255,255,255,.05);
+    transition: border-color .3s ease, background .3s ease;
+  }
+  .cells span.cur { border-color: var(--halo2); background: rgba(185,198,228,.12); box-shadow: 0 0 14px rgba(150,160,255,.45); }
+  .cells span.cur::after { content: ""; position: absolute; width: 2px; height: 46%; background: var(--halo2); animation: caret 1.05s steps(1) infinite; }
+  .cells span.fill::after { display: none; }
+  .codehint { font-size: 12.5px; color: var(--halo2); letter-spacing: .01em; animation: hint 2.4s ease-in-out infinite; }
+  .codering.on .codehint { animation: none; opacity: .0; }
+  .ring.codering:has(#code:focus) { box-shadow: 0 0 0 2px var(--halo2), 0 0 0 7px rgba(0,0,0,.9), 0 0 0 9px var(--halo); }
+  .gate { display: grid; gap: 10px; padding: 4px var(--pad) 14px; }
+  .gate .how { margin: 0; text-align: center; color: rgba(238,241,247,.82); font-size: 14px; word-break: keep-all; }
+  .gate .how b { color: var(--ink); font-weight: 600; }
+  @keyframes caret { 50% { opacity: 0; } }
+  @keyframes hint { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 
   /* 장면 진행: 점 다섯 개 */
   .scene { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 var(--pad) 14px; }
@@ -150,20 +170,28 @@
   #phase::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; background: var(--halo2); box-shadow: 0 0 8px var(--halo2); }
   #phase:empty::before { display: none; }
 
-  .ex { display: flex; flex-wrap: wrap; gap: 8px; }
-  .ex:empty { display: none; }
+  /* 예시 답: 입력창 아래, 접어 둔 보조 요소 */
+  details.exw { margin-top: 10px !important; }
+  details.exw > summary { list-style: none; cursor: pointer; color: rgba(238,241,247,.55); font-size: 13px; padding: 4px 0; }
+  details.exw > summary::-webkit-details-marker { display: none; }
+  details.exw > summary::before { content: "+ "; }
+  details.exw[open] > summary::before { content: "− "; }
+  .ex { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .ex button {
-    font: 500 14px/1.3 var(--sans); color: var(--ink);
-    background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
-    border-radius: 999px; padding: 9px 14px; text-align: left; word-break: keep-all;
+    font: 400 13px/1.3 var(--sans); color: rgba(238,241,247,.78);
+    background: transparent; border: 1px dashed rgba(255,255,255,.22);
+    border-radius: 999px; padding: 7px 12px; text-align: left; word-break: keep-all;
   }
-  .ex button:active { background: rgba(255,255,255,.16); }
+  .ex button:active { background: rgba(255,255,255,.1); }
+  .ansLabel { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .ansLabel b { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .ansGuide { margin: 2px 0 0 !important; font-size: 13px !important; color: rgba(238,241,247,.7) !important; }
 
   textarea {
-    display: block; width: 100%; min-height: 84px; max-height: 30svh; resize: none;
+    display: block; width: 100%; min-height: 96px; max-height: 30svh; resize: none;
     font: 400 16px/1.5 var(--sans); color: var(--ink);   /* 16px 이상: iOS 입력 시 화면 확대 방지 */
-    background: rgba(0,0,0,.32); border: 1px solid rgba(255,255,255,.12); border-radius: 18px;
-    padding: 12px 14px;
+    background: rgba(0,0,0,.42); border: 1.5px solid rgba(185,198,228,.55); border-radius: 18px;
+    padding: 12px 14px; box-shadow: 0 0 18px rgba(150,160,255,.18);
   }
   textarea::placeholder { color: rgba(238,241,247,.42); }
   textarea:focus-visible { outline: 2px solid var(--halo2); outline-offset: 2px; }
@@ -186,6 +214,8 @@
     box-shadow: 0 6px 24px rgba(150,160,255,.35);
   }
   .pri:active:not(:disabled) { transform: translateY(1px); }
+  #startBtn { opacity: .55; transition: opacity .3s ease, box-shadow .3s ease; }
+  #startBtn.ready { opacity: 1; box-shadow: 0 0 0 2px rgba(185,198,228,.9), 0 8px 30px rgba(150,160,255,.55); }
 
   /* 전송 · 건너뛰기 · 종료 */
   .actions { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; }
@@ -234,22 +264,27 @@
     <div class="stage">
       <svg class="orbits" viewBox="0 0 100 100" aria-hidden="true"><g class="spin"><circle cx="50" cy="50" r="49"/><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="35.5"/></g></svg>
       <div class="halo" aria-hidden="true"></div>
-      <div class="ring">
+      <div class="ring codering" id="codeRing">
         <svg class="contour" viewBox="0 0 100 100" aria-hidden="true" preserveAspectRatio="none">
           <path d="M-2 20 C 25 12, 38 30, 60 18 S 90 10, 102 22"/><path d="M-2 26 C 24 18, 40 36, 62 24 S 92 16, 102 28"/>
           <path d="M-2 78 C 20 86, 45 70, 66 82 S 92 90, 102 80"/><path d="M-2 84 C 22 92, 46 76, 68 88 S 94 95, 102 86"/>
         </svg>
-        <div class="ring-in">
-          <label class="label" for="code">화면에 표시된 접속 코드</label>
-          <input id="code" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off" enterkeyhint="go">
+        <input id="code" type="tel" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="one-time-code" enterkeyhint="go" aria-label="정면 화면에 표시된 4자리 접속 코드">
+        <div class="ring-in" aria-hidden="true">
+          <div class="label">접속 코드</div>
+          <div class="cells" id="cells"><span></span><span></span><span></span><span></span></div>
+          <div class="codehint">여기를 눌러 입력</div>
         </div>
       </div>
+    </div>
+    <div class="gate">
+      <p class="how">정면 화면 아래에 보이는 <b>4자리 숫자</b>를 원 안에 입력하고<br><b>통신 시작</b>을 눌러 주세요.</p>
+      <button class="pri" id="startBtn">통신 시작</button>
+      <p id="notice" role="status"></p>
     </div>
     <div class="sheet">
       <div class="label">안내</div>
       <p>테리스의 생명체는 몸의 열로 말합니다. 이 단말기로 생명체의 질문에 답하면, 연구소 통신 시스템이 당신의 말을 열 언어로 바꿔 전달합니다.</p>
-      <button class="pri" id="startBtn">통신 시작</button>
-      <p id="notice" role="status"></p>
     </div>
   </section>
 
@@ -264,7 +299,7 @@
           <path d="M-2 84 C 20 92, 45 76, 66 88 S 92 95, 102 86"/><path d="M-2 90 C 22 97, 46 82, 68 93 S 94 99, 102 91"/>
         </svg>
         <div class="ring-in">
-          <div class="label">생명체의 질문</div>
+          <div class="label" id="qLabel">생명체</div>
           <p id="q" aria-live="polite"></p>
         </div>
       </div>
@@ -275,9 +310,12 @@
     </div>
     <div class="sheet">
       <div class="row"><span id="phase" role="status"></span></div>
-      <div class="ex" id="ex"></div>
       <div>
-        <textarea id="ans" placeholder="생명체에게 보낼 답을 입력하세요 (키보드의 마이크 버튼으로 말해도 됩니다)"></textarea>
+        <label class="ansLabel" for="ans"><b>나의 답</b></label>
+        <p class="ansGuide">정답은 없어요. 떠오르는 장면이나 느낌을 내 말로 자유롭게 적거나, 키보드의 🎤 버튼으로 말해 주세요.</p>
+      </div>
+      <div>
+        <textarea id="ans" placeholder="여기에 직접 입력하세요"></textarea>
         <div class="meter"><span id="cntMsg"></span><span id="cnt">0 / 40</span></div>
       </div>
       <div class="actions">
@@ -285,6 +323,7 @@
         <button class="ghost" id="skipBtn">건너뛰기</button>
         <button class="ghost" id="endBtn">종료</button>
       </div>
+      <details class="exw" id="exw"><summary>떠오르지 않으면 예시 보기</summary><div class="ex" id="ex"></div></details>
     </div>
   </section>
 
@@ -361,6 +400,46 @@
     push(ref(db, 'theris/inbox'), { t: 'typing', sid: uid, ts: serverTimestamp() }).catch(() => {});   // 실패해도 관객에게 알리지 않음
   }
 
+  // ---- 원 안의 글: 생명체가 말할 때는 정면 해석창과 같은 문장을 같은 속도로 타이핑, 답할 차례에는 가장 최근 질문을 그대로
+  let lineN = -1, lineTimer = null;
+  function fitQ() {
+    const q = $('q'); q.style.fontSize = '';
+    let fs = parseFloat(getComputedStyle(q).fontSize) || 16;
+    for (let i = 0; i < 24 && q.scrollHeight > q.clientHeight + 1 && fs > 11; i++) { fs -= 0.6; q.style.fontSize = fs + 'px'; }
+  }
+  function setQ(text, label) {
+    clearInterval(lineTimer); lineTimer = null;
+    $('qLabel').textContent = label;
+    $('q').textContent = text || '';
+    fitQ();
+  }
+  function typeQ(text, cps) {
+    clearInterval(lineTimer);
+    $('qLabel').textContent = '생명체';
+    const q = $('q'), full = String(text || ''), t0 = performance.now(), rate = Math.max(4, cps || 20);
+    q.textContent = full; fitQ();                       // 먼저 전체 크기에 맞춰 글자 크기를 정해 두고 (도중에 크기가 바뀌지 않게)
+    const step = () => {
+      const n = Math.min(full.length, Math.floor((performance.now() - t0) / 1000 * rate));
+      q.innerHTML = '';
+      q.appendChild(document.createTextNode(full.slice(0, n)));
+      if (n < full.length) { const c = document.createElement('span'); c.className = 'cur'; c.textContent = '│'; q.appendChild(c); }
+      else { clearInterval(lineTimer); lineTimer = null; }
+    };
+    step(); lineTimer = setInterval(step, 40);
+  }
+  function showLine(m) {
+    const say = m.say || {}, ph = m.phase;
+    if (ph === 'waiting' || ph === 'processing') {
+      const qt = m.question || say.text || '';
+      if (lineTimer && say.text === qt) return;          // 질문을 타이핑하던 중이면 끝까지 그대로
+      if ($('q').textContent !== qt || $('qLabel').textContent !== '생명체의 질문') setQ(qt, '생명체의 질문');
+      lineN = say.n || lineN;
+      return;
+    }
+    if (ph === 'speaking' && say.n && say.n !== lineN) { lineN = say.n; typeQ(say.text, say.cps); return; }
+    if (ph === 'speaking' && !say.n && !lineTimer && $('q').textContent) setQ('', '생명체');
+  }
+
   function render() {
     const m = st || {};
     // 새로고침 전 이 단말기가 하던 통신이 아직 돌고 있으면 TD에 한 번 '처음부터'를 요청한다
@@ -385,18 +464,23 @@
     while (stp.children.length > nTot && stp.children.length > 1) stp.removeChild(stp.lastChild);
     const s = stp.children;
     for (let i = 0; i < s.length; i++) s[i].className = (m.scene && i <= m.scene.index) ? 'on' : '';
-    $('q').textContent = m.question || '';
+    showLine(m);
     const canAns = running && m.phase === 'waiting' && lockIdx === -1;
     // 입력창은 시간과 상관없이 열어 둔다(작성 중인 문장 유지). 답을 보낸 뒤 다음 질문까지만 잠근다.
     $('ans').disabled = !(running && lockIdx === -1);
     $('skipBtn').disabled = !canAns;
     meter(canAns);
-    const ex = $('ex'); ex.innerHTML = '';
-    (canAns ? (m.examples || []) : []).forEach((t) => {
-      const b = document.createElement('button'); b.textContent = t;
-      b.onclick = () => { $('ans').value = t; meter(true); typing(); };
-      ex.appendChild(b);
-    });
+    const ex = $('ex'), exs = canAns ? (m.examples || []) : [];
+    const exKey = exs.join('|');
+    if (ex.dataset.k !== exKey) {   // 예시가 바뀔 때만 다시 그림 (펼침 상태 유지)
+      ex.dataset.k = exKey; ex.innerHTML = ''; $('exw').open = false;
+      exs.forEach((t) => {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = t;
+        b.onclick = () => { $('ans').value = t; meter(true); typing(); $('ans').focus(); };
+        ex.appendChild(b);
+      });
+    }
+    $('exw').classList.toggle('hidden', exs.length === 0);
     if (done) {
       const lg = $('log'); lg.innerHTML = '';
       ((mine && mine.log) || []).forEach((r) => {
@@ -425,6 +509,22 @@
     lockIdx = -1; joined = true; send({ t: 'start', code: c });
   };
   $('code').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('startBtn').click(); });
+  // 네 칸 표시: 입력한 숫자, 다음에 입력할 칸(커서)
+  function cells() {
+    const v = $('code').value.replace(/\D/g, '').slice(0, 4);
+    if ($('code').value !== v) $('code').value = v;
+    const cs = $('cells').children, focused = document.activeElement === $('code');
+    for (let i = 0; i < 4; i++) {
+      cs[i].textContent = v[i] || '';
+      cs[i].className = (v[i] ? 'fill' : '') + ((i === Math.min(v.length, 3) && (focused || i === 0) && v.length < 4) ? ' cur' : '');
+    }
+    $('codeRing').classList.toggle('on', focused || v.length > 0);
+    $('startBtn').classList.toggle('ready', v.length === 4);
+  }
+  $('code').addEventListener('input', () => { cells(); $('notice').textContent = ''; });
+  $('code').addEventListener('focus', () => { cells(); setTimeout(() => $('startBtn').scrollIntoView({ block: 'end', behavior: 'smooth' }), 300); });
+  $('code').addEventListener('blur', cells);
+  cells();
   $('sendBtn').onclick = () => {
     const v = norm($('ans').value); if (!v) return;
     if (v.length > maxChars()) { meter(); return; }   // 넘으면 보내지 않고, 문장은 그대로 둔다
@@ -434,7 +534,7 @@
   $('endBtn').onclick = () => send({ t: 'end' });
   $('ans').addEventListener('input', () => { meter(); typing(); });   // 키보드 음성 입력으로 들어온 글자도 같은 이벤트로 센다
   // 입력창을 누르면 키보드에 가리지 않게 시트로 스크롤
-  $('ans').addEventListener('focus', () => setTimeout(() => $('ans').scrollIntoView({ block: 'center', behavior: 'smooth' }), 250));
+  $('ans').addEventListener('focus', () => setTimeout(() => $('sendBtn').scrollIntoView({ block: 'end', behavior: 'smooth' }), 300));   // 키보드가 떠도 입력창과 전송 버튼이 보이게
 </script>
 </body>
 </html>
